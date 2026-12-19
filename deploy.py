@@ -130,8 +130,10 @@ def build_deploy_script(a):
     if a.db == "postgres":
         L.append("docker pull -q postgres:16 >/dev/null")
         L.append("echo 'Starting database...'")
+        # الـ volume بيحفظ بيانات الداتا بيز بين كل نشر والتاني
         L.append(
             f"docker run -d --name {q(db)} --network {q(net)} "
+            f"-v {q(a.name + '-pgdata')}:/var/lib/postgresql/data "
             f"-e POSTGRES_DB={q(a.db_name)} -e POSTGRES_USER={q(a.db_user)} "
             f"-e POSTGRES_PASSWORD={q(a.db_password)} postgres:16 >/dev/null"
         )

@@ -78,14 +78,3 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/demo-node:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/demo-node:${{ github.sha }}
-
-  deploy:
-    needs: build-and-push
-    if: github.event_name == 'push'
-    runs-on: [self-hosted, Windows]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Deploy to Floci
-        run: python deploy.py --image medoelgamal9/demo-node:latest --port 3000

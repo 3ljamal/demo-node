@@ -1,3 +1,4 @@
+const path = require("path");
 const express = require("express");
 const { Pool } = require("pg");
 
@@ -11,13 +12,21 @@ const pool = new Pool({
 
 const app = express();
 app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+// أي خطأ في الداتا بيز يرجّع 500 بدل ما التطبيق يقع
+const h = (fn) => (req, res) =>
+  fn(req, res).catch((err) => {
+    console.error(err.message);
+    res.status(500).json({ error: "server error" });
+  });
 
 // نحاول كذا مرة لحد ما الداتا بيز تجهز
 async function initDb(retries = 15) {
   for (let i = 0; i < retries; i++) {
     try {
       await pool.query(
-        "CREATE TABLE IF NOT EXISTS notes (id SERIAL PRIMARY KEY, text TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS notes (id SERIAL PRIMARY KEY, text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())"
       );
       return;
     } catch (err) {
@@ -26,8 +35,6 @@ async function initDb(retries = 15) {
     }
   }
 }
-
-app.get("/", (req, res) => res.json({ message: "Node demo app is running" }));
 
 app.get("/health", async (req, res) => {
   try {
@@ -38,17 +45,27 @@ app.get("/health", async (req, res) => {
   }
 });
 
-app.post("/notes", async (req, res) => {
-  const text = req.body && req.body.text;
-  if (!text) return res.status(422).json({ error: "text is required" });
-  const r = await pool.query("INSERT INTO notes (text) VALUES ($1) RETURNING id", [text]);
-  res.json({ id: r.rows[0].id, text });
-});
-
-app.get("/notes", async (req, res) => {
-  const r = await pool.query("SELECT id, text FROM notes ORDER BY id");
+app.get("/notes", h(async (req, res) => {
+  const r = await pool.query("SELECT id, text, created_at FROM notes ORDER BY id DESC");
   res.json(r.rows);
-});
+}));
+
+app.post("/notes", h(async (req, res) => {
+  const text = req.body && typeof req.body.text === "string" ? req.body.text.trim() : "";
+  if (!text) return res.status(422).json({ error: "text is required" });
+  const r = await pool.query(
+    "INSERT INTO notes (text) VALUES ($1) RETURNING id, text, created_at",
+    [text.slice(0, 500)]
+  );
+  res.json(r.rows[0]);
+}));
+
+app.delete("/notes/:id", h(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "bad id" });
+  await pool.query("DELETE FROM notes WHERE id = $1", [id]);
+  res.json({ deleted: id });
+}));
 
 module.exports = { app, initDb, pool };
 

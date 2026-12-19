@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دفتر الملاحظات</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --card: #ffffff; --text: #1d2433; --muted: #6b7385;
+    --line: #e4e7ef; --accent: #3b5bdb; --accent-text: #ffffff;
+    --ok: #1f9d55; --bad: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151d; --card: #1b1f2b; --text: #e8ebf3; --muted: #9aa3b8;
+      --line: #2a3042; --accent: #748ffc; --accent-text: #12151d;
+      --ok: #4cc38a; --bad: #ff7b7b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif; line-height: 1.6;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  .pill {
+    font-size: .8rem; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); background: var(--card);
+  }
+  .pill.ok { color: var(--ok); border-color: var(--ok); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  form { display: flex; gap: 8px; margin-bottom: 20px; }
+  input {
+    flex: 1; padding: 12px 14px; font-size: 1rem; color: var(--text);
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    font: inherit; cursor: pointer; border: 0; border-radius: 10px;
+    padding: 12px 20px; background: var(--accent); color: var(--accent-text); font-weight: 600;
+  }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  li {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px;
+  }
+  .txt { overflow-wrap: anywhere; }
+  .meta { display: block; font-size: .75rem; color: var(--muted); }
+  .del { background: transparent; color: var(--bad); padding: 6px 10px; border: 1px solid var(--line); font-weight: 400; }
+  .empty { text-align: center; color: var(--muted); padding: 32px 0; }
+  .count { color: var(--muted); font-size: .9rem; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>دفتر الملاحظات</h1>
+    <span id="status" class="pill">جاري الفحص...</span>
+  </header>
+
+  <form id="form">
+    <input id="text" maxlength="500" placeholder="اكتب ملاحظة..." autocomplete="off" required>
+    <button type="submit">إضافة</button>
+  </form>
+
+  <p id="count" class="count"></p>
+  <ul id="list"></ul>
+  <p id="empty" class="empty" hidden>مفيش ملاحظات لسه. أضف أول واحدة.</p>
+</main>
+
+<script>
+  var list = document.getElementById("list");
+  var empty = document.getElementById("empty");
+  var count = document.getElementById("count");
+  var statusEl = document.getElementById("status");
+  var input = document.getElementById("text");
+
+  function api(path, options) {
+    return fetch(path, options).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+
+  function checkHealth() {
+    api("/health").then(function () {
+      statusEl.textContent = "قاعدة البيانات: متصلة";
+      statusEl.className = "pill ok";
+    }).catch(function () {
+      statusEl.textContent = "قاعدة البيانات: غير متصلة";
+      statusEl.className = "pill bad";
+    });
+  }
+
+  function render(notes) {
+    list.innerHTML = "";
+    empty.hidden = notes.length > 0;
+    count.textContent = notes.length ? "عدد الملاحظات: " + notes.length : "";
+    notes.forEach(function (n) {
+      var li = document.createElement("li");
+      var box = document.createElement("div");
+      var txt = document.createElement("span");
+      txt.className = "txt";
+      txt.textContent = n.text;
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = new Date(n.created_at).toLocaleString("ar-EG");
+      box.appendChild(txt);
+      box.appendChild(meta);
+      var del = document.createElement("button");
+      del.className = "del";
+      del.textContent = "حذف";
+      del.onclick = function () {
+        api("/notes/" + n.id, { method: "DELETE" }).then(load);
+      };
+      li.appendChild(box);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+  }
+
+  function load() {
+    api("/notes").then(render).catch(function () {
+      count.textContent = "تعذّر تحميل الملاحظات";
+    });
+  }
+
+  document.getElementById("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    api("/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text })
+    }).then(function () { input.value = ""; load(); });
+  });
+
+  checkHealth();
+  load();
+</script>
+</body>
+</html>
